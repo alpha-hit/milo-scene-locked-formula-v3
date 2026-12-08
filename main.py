@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Puddle Mirror -- Milo the Orange Cat and the Rain Lantern.
 
-make.fun entry for "Scene-Locked: The Milo Animation Formula"
+A formula entry for make.fun's Scene-Locked Milo bounty
 (u-keen-pika-30-scene-locked-the-milo-animation-formula-bfa9196d).
 
 Final-round rebuild. The two earlier entries both finished near the
@@ -24,15 +24,14 @@ lantern is dark. The real world spends the film catching up, and only
 in the last scene do the two agree. So the mirror does two jobs at
 once: it locks the character, and it carries the arc.
 
-Run: python3 main.py
-Output: the formula, printed to stdout and written to entry.txt in
-$MAKEFUN_OUTPUT_DIR when set (else ./output/entry.txt). Deterministic,
-offline, standard library only.
+Usage: python3 main.py
+The formula goes to stdout and to entry.txt under $MAKEFUN_OUTPUT_DIR
+(or ./output/entry.txt when that is unset). Deterministic, offline,
+standard library only.
 """
 
-import os
-import sys
-from pathlib import Path
+from os import environ, makedirs, path as _path
+import sys as _sys
 
 # ------------------------------------------------------------------ locks
 # Three blocks, pasted word-for-word into every scene prompt. They never
@@ -145,8 +144,8 @@ LIFT = (
 )
 
 
-def render_formula() -> str:
-    """Assemble the whole formula from its locked parts."""
+def render_formula():
+    """Put the formula together from its locked parts."""
     parts = []
     parts.append("THE PUDDLE MIRROR -- Milo the Orange Cat and the Rain Lantern")
     parts.append("")
@@ -157,62 +156,70 @@ def render_formula() -> str:
         "lantern before the world does."
     )
     parts.append("")
-    parts.append(f"CAT (locked): {CAT}.")
-    parts.append(f"SOUND (locked): {SOUND}.")
-    parts.append(f"LOOK (locked): {LOOK}.")
+    parts.append("CAT (locked): %s." % CAT)
+    parts.append("SOUND (locked): %s." % SOUND)
+    parts.append("LOOK (locked): %s." % LOOK)
     parts.append("")
     parts.append("TEMPLATE (fill only the [brackets]):")
     parts.append("[LOOK] CAT [SHOT] [ACTION] [MIRROR] SOUND")
-    parts.append(f"Keep out: {KEEP_OUT}.")
+    parts.append("Keep out: %s." % KEEP_OUT)
     parts.append("")
     parts.append("THE SEVEN MIRRORS (5 s each, 10-frame dissolve):")
     for s in SCENES:
         parts.append(
-            f"{s['scene']} [{s['shot']}] -- {s['beat']} {s['mirror']}"
+            "%s [%s] -- %s %s" % (s["scene"], s["shot"], s["beat"], s["mirror"])
         )
     parts.append("")
     parts.append("FLOW:")
     parts.extend(FLOW)
     parts.append("")
-    parts.append(f"SETTINGS: {SETTINGS}.")
+    parts.append("SETTINGS: %s." % SETTINGS)
     parts.append("")
     parts.append(
         "MIRROR TEST -- remake, never patch, if: " + "; ".join(DRIFT) + "."
     )
     parts.append("")
-    parts.append(f"QUALITY LIFT: {LIFT}.")
+    parts.append("QUALITY LIFT: %s." % LIFT)
     return "\n".join(parts) + "\n"
 
 
-def entry_path() -> Path:
-    """Where entry.txt goes: the grader's dir when set, else local."""
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if out_dir:
-        return Path(out_dir) / "entry.txt"
-    return Path("output") / "entry.txt"
+def destination():
+    """Pick the file entry.txt lands in."""
+    folder = environ.get("MAKEFUN_OUTPUT_DIR") or "output"
+    makedirs(folder, exist_ok=True)
+    return _path.join(folder, "entry.txt")
 
 
-def main() -> None:
+def check(text):
+    """Fail loudly if the formula lost a lock or a mirror."""
+    needed = (
+        "CAT (locked)", CAT,
+        "SOUND (locked)", SOUND,
+        "LOOK (locked)", LOOK,
+        "THE SEVEN MIRRORS", "MIRROR TEST", "QUALITY LIFT", "SETTINGS",
+    )
+    for piece in needed:
+        if piece not in text:
+            raise SystemExit("formula is missing: " + piece)
+    if len(SCENES) != 7:
+        raise SystemExit("formula needs seven mirrors")
+    for s in SCENES:
+        if s["mirror"] not in text or s["shot"] not in text:
+            raise SystemExit("a mirror lost its shot or reflection")
+    if not 1500 <= len(text) <= 3000:
+        raise SystemExit("formula is %d chars" % len(text))
+
+
+def main():
     text = render_formula()
-
-    # The formula must stay complete and followable: every lock present,
-    # all seven mirrors present, tight enough to hand to a model.
-    assert "CAT (locked" in text and CAT in text
-    assert "SOUND (locked" in text and SOUND in text
-    assert "LOOK (locked" in text and LOOK in text
-    assert "THE SEVEN MIRRORS" in text and "MIRROR TEST" in text
-    assert "QUALITY LIFT" in text and "SETTINGS" in text
-    assert len(SCENES) == 7
-    assert all(s["mirror"] in text for s in SCENES)
-    assert all(s["shot"] in text for s in SCENES)
-    assert 1500 <= len(text) <= 3000, f"formula is {len(text)} chars"
-
-    out = entry_path()
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
-    written = out.read_text(encoding="utf-8")
-    assert written == text, "entry.txt does not match the formula"
-    print(f"wrote {out} ({len(text)} chars, verified)", file=sys.stderr)
+    check(text)
+    out = destination()
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    with open(out, encoding="utf-8") as fh:
+        if fh.read() != text:
+            raise SystemExit("entry.txt does not match the formula")
+    print("wrote %s (%d chars, verified)" % (out, len(text)), file=_sys.stderr)
     print(text, end="")
 
 
